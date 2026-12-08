@@ -1,0 +1,18 @@
+const load = require('./harness'), { check, eq, ok, done } = require('./check');
+const S = __dirname + '/../src/';
+const T = load([S + 'Firestore.gs', S + 'Code.gs'], 'your-firebase-project-id'), C = T.ctx;
+const params = (url) => Object.fromEntries(new URL(url).searchParams);
+const get = (url) => C.doGet({ parameter: params(url) }).html, post = (url) => C.doPost({ parameter: params(url) }).html;
+console.log('signed-action-links');
+T.put('requests', 'R1', { status: 'pending', summary: 'PHP 149 via GCash, ref 0012' });
+const link = C.link_('approve', 'R1');
+check('opening the link (what an email scanner does) changes nothing', () => { const h = get(link); ok(/Approve this request\?/.test(h)); ok(/<form method="post"/.test(h)); eq(T.get('requests', 'R1').status, 'pending'); });
+check('the confirm button (POST) performs the action', () => { const h = post(link); ok(/Approved/.test(h)); eq(T.get('requests', 'R1').status, 'approved'); });
+check('pressing it again does nothing more', () => { const h = post(link); ok(/Already approved/.test(h)); });
+check('a link with an edited id is refused', () => { T.put('requests', 'R2', { status: 'pending' }); const bad = link.replace('id=R1', 'id=R2'); ok(/not valid/.test(post(bad))); eq(T.get('requests', 'R2').status, 'pending'); });
+check('a link with an edited action is refused', () => { const bad = C.link_('approve', 'R2').replace('a=approve', 'a=decline'); ok(/not valid/.test(post(bad))); eq(T.get('requests', 'R2').status, 'pending'); });
+check('a made-up signature is refused', () => { const bad = C.link_('approve', 'R2').replace(/k=[^&]+/, 'k=AAAAAAAAAAAAAAAAAAAAAAAA'); ok(/not valid/.test(post(bad))); });
+check('an unknown action is refused', () => { ok(/not valid/.test(post(C.link_('delete', 'R2')))); });
+check('the secret is created once and reused', () => { const k = T.props.LINK_SECRET; ok(k && k.length > 40); C.link_('approve', 'R9'); eq(T.props.LINK_SECRET, k); });
+check('text from the record is escaped on the page', () => { T.put('requests', 'R3', { status: 'pending', summary: '<script>alert(1)</script>' }); const h = get(C.link_('decline', 'R3')); ok(h.indexOf('<script>') < 0 && /&lt;script&gt;/.test(h)); });
+done();

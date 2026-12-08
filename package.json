@@ -1,0 +1,5 @@
+{
+  "name": "signed-action-links",
+  "private": true,
+  "scripts": { "test": "node test/run.js" }
+}
